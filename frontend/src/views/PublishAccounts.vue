@@ -455,7 +455,7 @@
         <DialogHeader
           :icon="Connection"
           title="抖音扫码登录"
-          sub="在服务端浏览器扫码登录，登录态自动保存"
+          sub="用手机抖音扫描弹窗中的二维码，登录态自动保存"
           tone="coral"
         />
       </template>
@@ -524,27 +524,43 @@
           <a :href="edgeDownloadUrl" target="_blank" rel="noopener">一键下载 Edge</a>
         </div>
 
-        <!-- 傻瓜式步骤：仅在环境就绪后显示 -->
+        <!-- 傻瓜式步骤：仅在环境就绪后显示，远程访问也能看懂 -->
         <div v-if="loginPhase === 'ready' || loginPhase === 'waiting'" class="browser-login-steps">
           <div class="browser-step">
             <span class="browser-step-no">1</span>
-            <span>点击下方「打开登录窗口」，电脑桌面会新开一个 {{ envBrowser.name || '浏览器' }} 窗口。</span>
+            <span>点击下方「打开登录窗口」开始登录。</span>
           </div>
           <div class="browser-step">
             <span class="browser-step-no">2</span>
-            <span>在新窗口用手机抖音扫码，或按提示完成人脸 / 手机号验证。</span>
+            <span>稍候片刻，本弹窗中会出现二维码，用手机抖音 App 扫码即可（远程访问也是扫这里）。</span>
           </div>
           <div class="browser-step">
             <span class="browser-step-no">3</span>
-            <span>登录成功后窗口自动关闭，账号资料与作品会同步更新，无需任何额外操作。</span>
+            <span>扫码成功后自动关闭并同步账号资料；如遇人脸 / 滑块验证，需在服务器桌面窗口中完成。</span>
           </div>
         </div>
 
-        <!-- 打开后的实时状态 -->
-        <div v-if="browserMessage" class="browser-message">{{ browserMessage }}</div>
-        <div v-if="qrImage && !browserLoginDone" class="browser-qr-fallback">
-          <img :src="qrImage" alt="抖音登录二维码" />
-          <span>若桌面窗口未弹出，也可用手机扫描此二维码</span>
+        <!-- 打开后的实时状态：二维码出现前展示 -->
+        <div v-if="browserMessage && !qrImage" class="browser-message">{{ browserMessage }}</div>
+
+        <!-- 二维码：网页端即主扫码入口，远程访问直接扫这里 -->
+        <div v-if="qrImage && !browserLoginDone" class="browser-qr-main">
+          <img v-if="qrKind !== 'page'" :src="qrImage" class="remote-qr-image" alt="抖音登录二维码" />
+          <el-image
+            v-else
+            :src="qrImage"
+            :preview-src-list="[qrImage]"
+            preview-teleported
+            fit="contain"
+            class="remote-qr-image is-page"
+            alt="登录弹窗截图（点击可放大）"
+          />
+          <div v-if="qrKind !== 'page'" class="browser-qr-main-hint">
+            请用手机抖音 App 扫描上方二维码<span v-if="qrSeq > 1">（已自动刷新 {{ qrSeq - 1 }} 次）</span>，扫码成功后本窗口自动关闭
+          </div>
+          <div v-else class="browser-qr-main-hint">
+            未能直接提取二维码，显示的是登录页截图，点击放大后扫码即可
+          </div>
         </div>
       </div>
       <template #footer>
@@ -1750,25 +1766,19 @@ onUnmounted(() => {
   line-height: 1.7;
   color: var(--el-color-primary);
 }
-.browser-qr-fallback {
+.browser-qr-main {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding-top: 8px;
+  gap: 8px;
+  padding: 12px 0 4px;
   border-top: 1px dashed var(--el-border-color-lighter);
 }
-.browser-qr-fallback img {
-  width: 132px;
-  height: 132px;
-  object-fit: contain;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background: #fff;
-}
-.browser-qr-fallback span {
-  font-size: clamp(10px, 0.75vw, 12px);
+.browser-qr-main-hint {
+  font-size: clamp(10.5px, 0.7812vw, 12.5px);
   color: var(--adm-text-secondary);
+  text-align: center;
+  line-height: 1.6;
 }
 </style>
 

@@ -942,13 +942,12 @@ def _login_worker(
             if not session or session.get("status") == "cancelled":
                 return
             session["qr_seq"] = int(session.get("qr_seq") or 0) + 1
-            browser_name = session.get("browser_name") or "浏览器"
             session.update(
                 status="waiting_scan",
                 qr=qr,
                 qr_seq=session["qr_seq"],
                 kind=event.get("kind") or "qr",
-                message=f"请在弹出的 {browser_name} 窗口中扫码，或扫描下方二维码",
+                message="二维码已就绪，请用手机抖音 App 扫描页面上的二维码",
                 updated_at=time.time(),
             )
 
@@ -961,7 +960,7 @@ def _login_worker(
             session["browser_name"] = name
             session["browser"] = event.get("browser") or "chromium"
             session.update(
-                message=f"已打开 {name} 登录窗口，请在窗口中完成扫码 / 人脸 / 手机号验证",
+                message=f"正在打开 {name} 登录页，二维码出现后请在本页扫码（远程访问同样有效）",
                 updated_at=time.time(),
             )
 
