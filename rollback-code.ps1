@@ -12,6 +12,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $git = Join-Path $root 'runtime\git\cmd\git.exe'
 $taskName = 'AI Video Assets Service'
+$interactive = [string]::IsNullOrEmpty($To)
 
 function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
@@ -71,7 +72,7 @@ $targetShort = (& $git -C $root log -1 --format='%h %s' $target)
 # ---------- 3. 可选：恢复数据备份 ----------
 $backupRoot = Join-Path $root 'backups'
 $chosenBackup = ''
-if (-not $DataBackup) {
+if (-not $DataBackup -and $interactive) {
     $ans2 = Read-Host '是否同时恢复数据备份（数据库/上传/登录态）？回车=否，输入 y=恢复最近一次'
     if ($ans2 -eq 'y') { $DataBackup = $true }
 }
@@ -97,8 +98,10 @@ Write-Host ""
 Write-Host "当前版本: $current" -ForegroundColor Cyan
 Write-Host "回滚目标: $targetShort" -ForegroundColor Cyan
 if ($chosenBackup) { Write-Host "数据恢复: $chosenBackup" -ForegroundColor Cyan }
-$ans4 = Read-Host '确认执行回滚？(y = 执行，其他 = 取消)'
-if ($ans4 -ne 'y') { Write-Host '已取消。'; exit 0 }
+if ($interactive) {
+    $ans4 = Read-Host '确认执行回滚？(y = 执行，其他 = 取消)'
+    if ($ans4 -ne 'y') { Write-Host '已取消。'; exit 0 }
+}
 
 Step '停止服务并回滚代码'
 $patterns = @('serve:app', 'service_launcher.py')
