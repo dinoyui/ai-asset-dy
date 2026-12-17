@@ -56,6 +56,8 @@ $local = (& $git -C $root rev-parse HEAD).Trim()
 $remote = (& $git -C $root rev-parse origin/main).Trim()
 if ($local -eq $remote) {
     Write-Host '代码已是最新，无需更新，服务不做任何变动。'
+    # 本地与远端一致时，仍把局域网镜像补齐（可能是别处直接推过 GitHub）
+    Run-Native $git @('-C', $root, 'push', 'lan', 'main') | Out-Null
     exit 0
 }
 
@@ -64,6 +66,8 @@ if ((Run-Native $git @('-C', $root, 'pull', '--ff-only', 'origin', 'main')) -ne 
     Write-Host '[ERROR] 拉取失败（本地可能有未提交改动，请先处理）。本次未做任何变更。'
     exit 1
 }
+# 同步到局域网镜像备份
+Run-Native $git @('-C', $root, 'push', 'lan', 'main') | Out-Null
 
 # ---------- 3. 按需更新依赖 ----------
 if ($changed -contains 'backend/requirements.txt') {
