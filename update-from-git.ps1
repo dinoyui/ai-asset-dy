@@ -28,10 +28,24 @@ Step '备份基础数据'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backupDir = Join-Path $root "backups\update-$stamp"
 New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
-$dataItems = @('backend\ai_video_assets.db', 'backend\uploads', 'backend\data')
-foreach ($item in $dataItems) {
-    $src = Join-Path $root $item
-    if (Test-Path $src) { Copy-Item -Path $src -Destination $backupDir -Recurse -Force }
+
+# 数据库：常规复制（小文件，失败时警告不中断）
+$dbSrc = Join-Path $root 'backend\ai_video_assets.db'
+if (Test-Path $dbSrc) {
+    try { Copy-Item -Path $dbSrc -Destination $backupDir -Force }
+    catch { Write-Host "[WARN] 数据库备份失败（可能被占用）：$($_.Exception.Message)" -ForegroundColor Yellow }
+}
+
+# 目录：robocopy 尽力而为，跳过被登录浏览器占用的文件（代码更新不会触碰这些数据）
+foreach ($dir in @('backend\uploads', 'backend\data')) {
+    $src = Join-Path $root $dir
+    if (Test-Path $src) {
+        $dest = Join-Path $backupDir $dir
+        robocopy $src $dest /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) {
+            Write-Host "[WARN] 目录 $dir 部分文件未能备份（可能被占用），不影响代码更新。" -ForegroundColor Yellow
+        }
+    }
 }
 Write-Host "已备份到 backups\update-$stamp"
 
