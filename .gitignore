@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node
+frontend/node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# SQLite 运行期文件：主库由首次启动自动创建，不提交；WAL/SHM 也不提交
+backend/ai_video_assets.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# 开发期备份、日志、临时产物
+*.bak
+*.bak-*
+*.log
+*.tmp
+release/
+backend/data/douyin_profile/
+backend/data/douyin_profiles/
+tok.txt
+
+# 项目内部工作日志（不进公开仓库）
+.workbuddy/
+
+# 本机固化运行时（Python / Node / Git），各机器自行准备，不入库
+runtime/
+
+# 上传的用户图片属于各机器本地数据，不入库
+backend/uploads/
+
+# 本机服务启动配置（指向各机器自己的 .venv），不入库
+service-config.bat
+
+# 系统文件
+.DS_Store
+Thumbs.db
+.env
+.env.*
+
+# 一键更新脚本产生的本地备份（含数据库副本与登录态），绝不入库
+backups/

@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "AI Video Assets 抖音登录助手",
+  "version": "1.0.0",
+  "description": "在本机浏览器完成抖音登录后，把 storageState 安全交给 AI Video Assets，用于采集账号资料与作品数据。",
+  "permissions": ["cookies", "tabs"],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*",
+    "http://192.168.100.26:8000/*",
+    "*://*.douyin.com/*",
+    "*://douyin.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1:8000/*",
+        "http://localhost:8000/*",
+        "http://192.168.100.26:8000/*"
+      ],
+      "js": ["app-page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "http://127.0.0.1:8000/*",
+        "http://localhost:8000/*",
+        "http://192.168.100.26:8000/*"
+      ],
+      "js": ["app-content.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["*://*.douyin.com/*", "*://douyin.com/*"],
+      "js": ["douyin-content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
