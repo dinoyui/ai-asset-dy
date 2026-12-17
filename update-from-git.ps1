@@ -1,5 +1,6 @@
 ﻿# 从远端仓库拉取最新代码并安全重启服务（不动基础数据）。
 # 用法：双击 拉取更新.bat，或在 PowerShell 中执行本脚本。
+# 安全机制：更新前自动备份数据；更新后健康检查不过则自动回滚到更新前版本。
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -23,17 +24,45 @@ function Run-Native($exe, $argList) {
     return $LASTEXITCODE
 }
 
+# 重启常驻服务（结束旧进程再拉起），并做健康检查，返回是否就绪
+function Restart-Service {
+    $patterns = @('serve:app', 'service_launcher.py')
+    $procs = Get-CimInstance Win32_Process | Where-Object {
+        $cl = [string]$_.CommandLine
+        ($_.Name -like 'python*') -and (($patterns | Where-Object { $cl -like "*$_*" }).Count -gt 0)
+    }
+    foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -Confirm:$false -ErrorAction SilentlyContinue }
+    Start-Sleep -Seconds 2
+    Start-ScheduledTask -TaskName $taskName
+    for ($i = 0; $i -lt 30; $i++) {
+        Start-Sleep -Seconds 3
+        try {
+            $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/health' -TimeoutSec 5
+            if ($health.ok) { return $true }
+        } catch { }
+    }
+    return $false
+}
+
 # ---------- 1. 备份基础数据（数据库 / 上传文件 / 抖音登录态） ----------
 Step '备份基础数据'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backupDir = Join-Path $root "backups\update-$stamp"
 New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
 
-# 数据库：常规复制（小文件，失败时警告不中断）
+# 数据库：优先用 SQLite 在线备份（事务一致，含未落盘内容），失败退回文件复制
 $dbSrc = Join-Path $root 'backend\ai_video_assets.db'
+$dbDst = Join-Path $backupDir 'ai_video_assets.db'
 if (Test-Path $dbSrc) {
-    try { Copy-Item -Path $dbSrc -Destination $backupDir -Force }
-    catch { Write-Host "[WARN] 数据库备份失败（可能被占用）：$($_.Exception.Message)" -ForegroundColor Yellow }
+    $dbOk = $false
+    try {
+        $code = Run-Native $venvPy @('-c', 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d); d.close(); s.close()', $dbSrc, $dbDst)
+        $dbOk = ($code -eq 0) -and (Test-Path $dbDst)
+    } catch { }
+    if (-not $dbOk) {
+        try { Copy-Item -Path $dbSrc -Destination $dbDst -Force }
+        catch { Write-Host "[WARN] 数据库备份失败（可能被占用）：$($_.Exception.Message)" -ForegroundColor Yellow }
+    }
 }
 
 # 目录：robocopy 尽力而为，跳过被登录浏览器占用的文件（代码更新不会触碰这些数据）
@@ -87,26 +116,24 @@ if ($frontendChanged) {
     Run-Native $npm @('--prefix', $frontend, 'run', 'build') | Out-Null
 }
 
-# ---------- 4. 重启服务 ----------
+# ---------- 4. 重启服务并做健康检查 ----------
 Step '重启常驻服务'
-$patterns = @('serve:app', 'service_launcher.py')
-$procs = Get-CimInstance Win32_Process | Where-Object {
-    $cl = [string]$_.CommandLine
-    ($_.Name -like 'python*') -and (($patterns | Where-Object { $cl -like "*$_*" }).Count -gt 0)
-}
-foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -Confirm:$false -ErrorAction SilentlyContinue }
-Start-Sleep -Seconds 2
-Start-ScheduledTask -TaskName $taskName
-
-# ---------- 5. 健康检查 ----------
 Step '等待服务就绪'
-$ok = $false
-for ($i = 0; $i -lt 30; $i++) {
-    Start-Sleep -Seconds 3
-    try {
-        $health = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/api/health' -TimeoutSec 5
-        if ($health.ok) { $ok = $true; break }
-    } catch { }
+$ok = Restart-Service
+
+if ($ok) {
+    Write-Host '更新完成，服务运行正常。' -ForegroundColor Green
+    exit 0
 }
-if ($ok) { Write-Host '更新完成，服务运行正常。' -ForegroundColor Green }
-else { Write-Host '[WARN] 服务未在 90 秒内就绪，请查看 service.log 排查。' -ForegroundColor Yellow }
+
+# ---------- 5. 自动回滚 ----------
+Write-Host '[WARN] 更新后服务未就绪，正在自动回滚到更新前版本…' -ForegroundColor Yellow
+Run-Native $git @('-C', $root, 'reset', '--hard', $local) | Out-Null
+Step '回滚完成，重启服务'
+if (Restart-Service) {
+    Write-Host "已自动回滚到更新前版本（$($local.Substring(0,7))），服务恢复正常。" -ForegroundColor Green
+    Write-Host '请把本次更新的问题反馈给提交人，修复后重新推送。'
+} else {
+    Write-Host '[ERROR] 回滚后服务仍未就绪，请人工查看 service.log 排查。' -ForegroundColor Red
+    Write-Host "回滚目标版本：$local；可用 回滚代码.bat 选择更早的版本。"
+}
